@@ -36,7 +36,6 @@ def create_acetic_acid_simple_system(alg, ideal=False):
             phases=('L', 'l'),
             maxiter=200,
             use_cache=True,
-            method='fixed-point',
             partition_data={
                 'IDs': IDs,
                 'K': Ks,
@@ -59,7 +58,6 @@ def create_acetic_acid_simple_system(alg, ideal=False):
             boilup=2.57,
             full_condenser=True,
             maxiter=200,
-            method='fixed-point',
             use_cache=True,
             LHK=('EthylAcetate', 'AceticAcid'),
         )
@@ -162,7 +160,6 @@ def create_acetic_acid_complex_system(
             top_chemical='EthylAcetate',
             feed_stages=(0, -1, -1),
             N_stages=extractor_stages,
-            collapsed_init=False,
             use_cache=True,
             partition_data={
                 'IDs': IDs,
@@ -346,7 +343,6 @@ def create_acetic_acid_complex_decoupled_system(
             top_chemical='EthylAcetate',
             feed_stages=(0, -1, -1),
             N_stages=extractor_stages,
-            collapsed_init=False,
             use_cache=True,
             partition_data={
                 'IDs': IDs,
@@ -419,29 +415,28 @@ def create_acetic_acid_complex_decoupled_system(
 
 def test_simple_acetic_acid_purification_system():
     po = create_acetic_acid_simple_system('phenomena-based')
-    po.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)
+    po.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=50)
     sm = create_acetic_acid_simple_system('sequential modular')
-    sm.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)
+    sm.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=50)
     po.simulate()
     sm.simulate()
 
 def test_complex_acetic_acid_purification_system():
-    bst.PhasePartition.B_relaxation_factor = 0.5
-    # po = create_acetic_acid_complex_system('phenomena-based')
-    # po.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)
+    po = create_acetic_acid_complex_system('phenomena-based')
+    po.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=50)
     sm = create_acetic_acid_complex_system('sequential modular')
-    sm.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)
-    # po.simulate()
-    sm.simulate()
-    
-def test_complex_decoupled_acetic_acid_purification_system():
-    po = create_acetic_acid_complex_decoupled_system('phenomena-oriented')
-    po.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)
-    sm = create_acetic_acid_complex_decoupled_system('sequential modular')
-    sm.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)
+    sm.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=50)
     po.simulate()
     sm.simulate()
     
-# if __name__ == "__main__":
-#     test_simple_acetic_acid_purification_system()
-#     test_complex_acetic_acid_purification_system()
+def test_complex_decoupled_acetic_acid_purification_system():
+    po = create_acetic_acid_complex_decoupled_system('phenomena-based')
+    po.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=50)
+    sm = create_acetic_acid_complex_decoupled_system('sequential modular')
+    sm.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=50)
+    po.simulate()
+    sm.simulate()
+    
+if __name__ == "__main__":
+    test_simple_acetic_acid_purification_system()
+    test_complex_acetic_acid_purification_system()

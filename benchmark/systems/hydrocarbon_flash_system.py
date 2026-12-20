@@ -21,7 +21,7 @@ def create_system_hydrocarbon_narrow_flash(alg):
         'stage', ins=[feed, recycle], outs=[vapor_product, recycle, liquid_product], 
         B=1, bottom_split=0.4, phases=('g', 'l')
     )
-    sys = bst.System.from_units('sys', [stage])
+    sys = bst.System.from_units('sys', [stage], algorithm=alg)
     return sys
 
 def create_system_hydrocarbon_wide_flash(alg):
@@ -34,5 +34,5 @@ def create_system_hydrocarbon_wide_flash(alg):
         'stage', ins=[feed, recycle], outs=[vapor_product, recycle, liquid_product], 
         B=1, bottom_split=0.4, phases=('g', 'l')
     )
-    sys = bst.System.from_units('sys', [stage])
+    sys = bst.System.from_units('sys', [stage], algorithm=alg)
     return sys

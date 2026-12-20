@@ -70,7 +70,7 @@ def create_system_butanol_purification(alg):
     return sys
 
 def test_butanol_purification_system():
-    po = create_system_butanol_purification('phenomena-oriented')
+    po = create_system_butanol_purification('phenomena-based')
     po.flatten()
     po.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)
     sm = create_system_butanol_purification('sequential modular')

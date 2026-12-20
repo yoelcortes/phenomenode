@@ -52,6 +52,7 @@ __all__ = (
     'create_convergence_gif',
     'plot_oscillating_variables',
     'get_LLE_partition_coefficients',
+    'create_graph_direct',
 )
 
 # %% Make simulation rigorous to achieve lower tolerances
@@ -61,16 +62,19 @@ bst.System.default_maxiter = 200
 bst.System.default_molar_tolerance = 1e-6
 bst.System.default_relative_molar_tolerance = 1e-6
 bst.MultiStageEquilibrium.default_optimize_result = False
-bst.MultiStageEquilibrium.default_maxiter = 20
-bst.MultiStageEquilibrium.max_attempts = 0 # 0 for tracking
-bst.MultiStageEquilibrium.default_molar_tolerance = 1e-9
-bst.MultiStageEquilibrium.default_relative_molar_tolerance = 1e-12
+bst.MultiStageEquilibrium.default_maxiter = 100
+bst.MultiStageEquilibrium.default_max_attempts = 0 # 0 for tracking
+bst.MultiStageEquilibrium.default_tolerance = 1e-9
+bst.MultiStageEquilibrium.default_relative_tolerance = 1e-12
+bst.MultiStageEquilibrium.default_algorithms = ('phenomena',)
 bst.MultiStageMixerSettlers.default_maxiter = 30 # 50
-bst.MultiStageMixerSettlers.max_attempts = 0
-bst.PhasePartition.B_relaxation_factor = 0.5
-bst.MultiStageEquilibrium.default_methods = {'phenomena': 'fixed-point'}
-# bst.MultiStageEquilibrium.default_fallback = ('sequential', None)
-# bst.MultiStageMixerSettlers.default_fallback = None
+bst.MultiStageMixerSettlers.default_max_attempts = 0
+bst.PhasePartition.B_relaxation_factor = 0
+bst.System.default_methods = {i: 'fixed-point' for i in bst.System.default_methods}
+# bst.MultiStageEquilibrium.default_methods = {
+#     i: (j if i == 'simultaneous correction' else 'fixed-point') # Simultaneous correction is not iterative
+#     for i, j in bst.MultiStageEquilibrium.default_methods.items()
+# }
 tmo.BubblePoint.maxiter = 100 # -> 50 [-]
 tmo.DewPoint.maxiter = 100 # -> 50 [-]
 tmo.BubblePoint.T_tol = 1e-16 # -> 1e-9 [K]
@@ -190,20 +194,20 @@ def get_LLE_partition_coefficients(sys):
 
 register(
     'acetic_acid_complex', 'Rigorous system',
-    90, [0, 17, 34, 51, 68], 'AcOH\nindustrial\ndewatering', 
+    36, [0, 6, 12, 18, 24, 30], 'AcOH\nindustrial\ndewatering', 
     [(-15, -10, -5, 0, 5), (-15, -10, -5, 0, 5)],
-    ideal_tickmarks=[0, 6, 12, 18, 24],
-    closeup_ideal_tickmarks=[0, 0.5, 1, 1.5, 2, 2.5],
-    closeup_nonideal_tickmarks=[0, 5, 10, 15, 20],
+    ideal_tickmarks=[0, 2, 4, 6, 8],
+    closeup_ideal_tickmarks=[0, 0.2, 0.4, 0.6, 0.8],
+    closeup_nonideal_tickmarks=[0, 1, 2, 3, 4],
     # [(-5, -2.5, 0, 2.5, 5), (-8, -5, -2, 1, 4)],
 )
 register(
     'acetic_acid_simple', 'Subsystem',
     10, 
-    [0, 1.5, 3, 4.5, 6], 
+    [0, 2, 4, 6, 8], 
     'AcOH\npartial\ndewatering',
     [(-15, -10, -5, 0, 5, 10), (-15, -10, -5, 0, 5, 10)],
-    ideal_tickmarks=[0, 0.4, 0.8, 1.2, 1.6],
+    ideal_tickmarks=[0, 1, 2, 3, 4, 5],
     closeup_ideal_tickmarks=[0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
     closeup_nonideal_tickmarks=[0, 0.3, 0.6, 0.9, 1.2, 1.5],
     # [(-15, -10, -5, 0, 5, 10), (-15, -10, -5, 0, 5, 10)],
@@ -249,6 +253,11 @@ register(
 )
 
 register(
+    'reactive_LA_separation', 'Reactive lactic acid separation',
+    20, [0, 2, 4, 6, 8], 'LA\nreactive\nseparation',
+)
+
+register(
     'stripper', 'Stripper',
     1, [0, 0.1, 0.2, 0.3, 0.4, 0.5], 'Stripper',
     [(-15, -10, -5, 0, 5), (-15, -10, -5, 0, 5)],
@@ -262,6 +271,9 @@ register(
     unit=True
 )
 
+os.makedirs(simulations_folder, exist_ok=True)
+os.makedirs(images_folder, exist_ok=True)
+os.makedirs(graphs_folder, exist_ok=True)
 with open(stages_file, 'w') as file: json.dump(system_stages, file)
 
 # %% Testing
@@ -363,6 +375,7 @@ def get_phenomegraph(
     alg = algorithm.replace(' ', '_').replace('-', '_')
     file = os.path.join(graphs_folder, f"{system}_{alg}")
     if not bipartite: file += '_monopartite'
+    if not simulate: file += '_nosim'
     if new_graph:
         dotfile = None
     else:
@@ -399,11 +412,18 @@ def get_phenomegraph(
             dotfile=dotfile, bipartite=bipartite,
         )
         if save:
-            if not simulate: file += '_nosim'
             sys.track_convergence(False)
             with open(file, 'wb') as f: pickle.dump(phenomena_graph, f)
     return phenomena_graph
 
+def create_graph_direct(system=None):
+    if system is None: system = 'acetic_acid_simple'
+    algorithm = 'Phenomena based'
+    header = system
+    graph = get_phenomegraph(system, algorithm=algorithm, simulate=False, new_graph=False)
+    file = os.path.join(graphs_folder, f"{header}_graph.png")
+    graph.write(file, pydot=False)
+    
 def create_graphs(system=None, bipartite=True, algorithms=None):
     if system is None: system = 'acetic_acid_simple'
     if algorithms is None: 
@@ -996,12 +1016,10 @@ def get_variable_profiles(
     if mock:
         errors = variable_profiles.copy()
     else:
-        steady_state = get_steady_state(name, True)
-        steady_state.values[steady_state < 1e-6] = 0
-        steady_state.values[steady_state > 1e6] = 1e6
-        variable_profiles.values[variable_profiles < 1e-6] = 0
-        variable_profiles.values[variable_profiles > 1e6] = 1e6
-        errors = (variable_profiles - steady_state)
+        steady_state = variable_profiles.iloc[-1] # Each algorithm is compared to its own solution
+        steady_state = steady_state.clip(upper=1e6, lower=1e-6)
+        variable_profiles = variable_profiles.clip(upper=1e6, lower=1e-6)
+        errors = variable_profiles - steady_state
         # breakpoint()
         # ms = [i for i in errors if 'U1' in i[0] and 'Phi' in i[0]]
         # print(errors[ms].sum())
@@ -1054,9 +1072,14 @@ def dct_mean_std(dcts: list[dict], keys: list[str]):
     return {i: (values[i].mean(), values[i].std()) for i in keys}
 
 def plot_profile(
-        systems=None, algorithms=None, N=1, load=True, save=True, dark=False,
+        systems=None, algorithms=None, N=1, load=True, save=True, dark=True,
         closeup=False, fs=None, width=None, aspect_ratio=None, label=True,
+        relaxation=False,
     ):
+    if relaxation:
+        bst.PhasePartition.B_relaxation_factor = 0.8
+    else:
+        bst.PhasePartition.B_relaxation_factor = 0
     if dark: 
         plt.style.use('dark_background')
         plt.rcParams.update({
@@ -1064,7 +1087,7 @@ def plot_profile(
             "axes.facecolor":    (0.0, 0.0, 0.0, 1),  # green with alpha = 50%
             "savefig.facecolor": (0.0, 0.0, 0.0, 0),  # blue  with alpha = 20%
         })
-    if algorithms is None: algorithms = ('phenomena based', 'phenomena modular', 'sequential modular')
+    if algorithms is None: algorithms = ('phenomena based', 'sequential modular')
     if isinstance(systems, str): systems = [systems]
     if systems is None: systems = list(all_systems)
     if fs is None: fs = 10
@@ -1156,13 +1179,17 @@ def plot_profile(
     else:
         bottom = 0.15
     plt.subplots_adjust(right=0.96, left=left, bottom=bottom, top=top, hspace=0, wspace=0.1)
+    if relaxation:
+        relax = '_relax'
+    else:
+        relax = ''
     for i in ('svg', 'png'):
-        name = f'profile.{i}'
+        name = f'profile{relax}.{i}'
         file = os.path.join(images_folder, name)
         plt.savefig(file, dpi=900, transparent=True)
     for i in ('svg', 'png'):
         system_names = '_'.join(systems)
-        name = f'{system_names}_profile.{i}'
+        name = f'{system_names}_profile{relax}.{i}'
         file = os.path.join(images_folder, name)
         plt.savefig(file, dpi=900, transparent=True)
     # return fig, all_axes, sms, pos

@@ -37,7 +37,7 @@ def create_system_ethanol_purification(alg):
         LHK=('Ethanol', 'Water'),
         P=212782,
         N_stages=20,
-        feed_stages=(11,),
+        feed_stages=(11, 11),
         reflux=2.42,
         boilup=0.4036,
         use_cache=True,
@@ -56,7 +56,7 @@ def create_system_ethanol_purification(alg):
     return sys
 
 def test_ethanol_purification_system():
-    po = create_system_ethanol_purification('phenomena-oriented')
+    po = create_system_ethanol_purification('phenomena-based')
     po.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)
     sm = create_system_ethanol_purification('sequential modular')
     sm.set_tolerance(mol=1e-3, rmol=1e-3, maxiter=20)

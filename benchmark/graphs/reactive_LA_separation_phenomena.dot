@@ -1,0 +1,5 @@
+strict digraph {
+graph [Damping=0.5, K=0.3, bb="0,0,54,36", bgcolor=transparent, color=none, dir=none, dpi=300, inputscale=72, layout=fdp, maxiter=1, nodesep=0.03, outputorder=edgesfirst, overlap=compress, penwidth=0, rankdir=LR, ranksep=0.03, sep=1, splines=curved];
+node [label="\N"];
+edge [dir=none];
+}
