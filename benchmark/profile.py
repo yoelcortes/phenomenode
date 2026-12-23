@@ -37,6 +37,7 @@ __all__ = (
     'register',
     'all_systems',
     'test_convergence',
+    'test_phenomena_based_LA_MeOH_separation',
     'get_steady_state',
     'steady_state_variables_table',
     'specifications_table',
@@ -194,7 +195,7 @@ def get_LLE_partition_coefficients(sys):
 
 register(
     'acetic_acid_complex', 'Rigorous system',
-    36, [0, 6, 12, 18, 24, 30], 'AcOH\nindustrial\ndewatering', 
+    14, [0, 3, 6, 9, 12], 'AcOH\nindustrial\ndewatering', 
     [(-15, -10, -5, 0, 5), (-15, -10, -5, 0, 5)],
     ideal_tickmarks=[0, 2, 4, 6, 8],
     closeup_ideal_tickmarks=[0, 0.2, 0.4, 0.6, 0.8],
@@ -253,8 +254,13 @@ register(
 )
 
 register(
-    'reactive_LA_separation', 'Reactive lactic acid separation',
-    20, [0, 2, 4, 6, 8], 'LA\nreactive\nseparation',
+    'reactive_LA_MeOH_separation', 'Reactive lactic acid separation with methanol',
+    50, [0, 4, 8, 12, 16], 'LA\nMeOH reactive\nseparation',
+)
+
+register(
+    'reactive_LA_EtOH_separation', 'Reactive lactic acid separation with ethanol',
+    20, [0, 2, 4, 6, 8], 'LA\nEtOH reactive\nseparation',
 )
 
 register(
@@ -277,6 +283,81 @@ os.makedirs(graphs_folder, exist_ok=True)
 with open(stages_file, 'w') as file: json.dump(system_stages, file)
 
 # %% Testing
+
+def test_phenomena_based_LA_MeOH_separation(load=True, maxiter=200):
+    """
+    Simulate the reactive_LA_MeOH_separation system with the phenomena-based
+    algorithm, starting from the results of 1 sequential modular run, and 
+    return the system. The results of the sequential modular run are loaded 
+    from an excel file: the streams of the system, and the point 
+    (flow rates and temperatures of all stages), the specified duties, and 
+    the conversions of each column. If `load` is False or the file is 
+    missing, the sequential modular run is simulated and saved to the file.
+    
+    """
+    file = os.path.join(simulations_folder, 'reactive_LA_MeOH_separation_sequential_modular_run.xlsx')
+    bst.F.set_flowsheet('po')
+    po = all_systems['reactive_LA_MeOH_separation']('Phenomena based')
+    columns = [i for i in po.units if isinstance(i, bst.MultiStageEquilibrium)]
+    IDs = po.streams[0].chemicals.IDs
+    run_sequential_modular = bst.System.run_sequential_modular
+    def first_run(system):
+        # Only the first run of the system is replaced
+        bst.System.run_sequential_modular = run_sequential_modular
+        if load and os.path.exists(file):
+            sheets = pd.read_excel(file, sheet_name=None, index_col=0)
+            for stream, (ID, data) in zip(po.streams, sheets['streams'].iterrows()):
+                assert stream.ID == ID, f'stream {stream.ID!r} does not match {ID!r} in {file}'
+                stream.phase = data['phase']
+                stream.T = data['T']
+                stream.P = data['P']
+                stream.imol[IDs] = data[list(IDs)].to_numpy(float)
+            for column in columns:
+                column.hot_start() # Sets up the stages
+                data = sheets[column.ID]
+                column._set_point(data.iloc[:, :-1].to_numpy(float))
+                for stage, Q in zip(column.stages, data['Q']):
+                    # Specified duties may be set by process specifications
+                    if stage.specified_variable == 'Q': stage.Q = Q
+                if column.stage_reactions:
+                    column._conversion[:] = sheets[column.ID + ' conversion'].to_numpy(float)
+                    column.conversion_homotopy = 1.
+        else:
+            run_sequential_modular(system)
+            streams = pd.DataFrame(
+                [[i.phase, i.T, i.P, *i.imol[IDs]] for i in po.streams],
+                index=[i.ID for i in po.streams],
+                columns=['phase', 'T', 'P', *IDs],
+            )
+            with pd.ExcelWriter(file) as writer:
+                streams.to_excel(writer, sheet_name='streams')
+                for column in columns:
+                    # Flow rates of the vapor and the liquid of each stage 
+                    # [kmol/h], its temperature [K], and its duty [kJ/h]
+                    column_IDs = column.partitions[0].IDs
+                    point = pd.DataFrame(
+                        column._get_point(),
+                        columns=[*[i + ' (vapor)' for i in column_IDs], 'T', *[i + ' (liquid)' for i in column_IDs]],
+                    )
+                    point['Q'] = [i.Q for i in column.stages]
+                    point.to_excel(writer, sheet_name=column.ID)
+                    if column.stage_reactions:
+                        conversion = pd.DataFrame(column._conversion, columns=column_IDs)
+                        conversion.to_excel(writer, sheet_name=column.ID + ' conversion')
+    
+    po.set_tolerance(rmol=1e-6, mol=1e-6, subsystems=True, method='fixed-point', maxiter=maxiter)
+    time = bst.Timer()
+    time.start()
+    bst.System.run_sequential_modular = first_run
+    try:
+        with catch_warnings():
+            filterwarnings('ignore')
+            po.simulate(design_and_cost=False)
+    finally:
+        bst.System.run_sequential_modular = run_sequential_modular
+    print(f'Phenomena based: {po._iter} iterations, {time.measure():.1f} s, '
+          f'material error {po._mol_error:.2e} kmol/h (relative {po._rmol_error:.2e})')
+    return po
 
 def test_convergence(systems=None, algs=None, maxiter=None):
     if systems is None: systems = list(all_systems)

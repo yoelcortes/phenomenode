@@ -5,7 +5,13 @@ Created on Sat Mar 16 13:38:11 2024
 @author: cortespea
 """
 import biosteam as bst
+import thermosteam as tmo
 from thermosteam.constants import R
+from thermosteam.equilibrium import (
+    UNIFAC2ActivityCoefficients, 
+    HaydenOConnellFugacityCoefficients, 
+    HaydenOConnellPoyintingCorrectionFactors,
+)
 from math import exp
 
 __all__ = (
@@ -13,7 +19,27 @@ __all__ = (
 )
 
 def create_system_lactic_acid_purification(alg='sequential modular'):
-    bst.settings.set_thermo(['Water', 'LacticAcid', 'EthylLactate', 'Ethanol', 'SuccinicAcid'], cache=True)
+    # Boiling point by the vapor pressure model; the one in the databank 
+    # (507 K) is where succinic acid decomposes
+    SuccinicAcid = tmo.Chemical('SuccinicAcid', Tb=591.25)
+    # Dipole moment [D] missing in the databank (the vapor model is not 
+    # sensitive to it): a B3LYP/6-31G(d) calculation (WebMO job 417761, 
+    # University of Wisconsin-Madison)
+    LacticAcid = tmo.Chemical('LacticAcid', dipole=2.34)
+    chemicals = tmo.Chemicals(['Water', LacticAcid, 'EthylLactate', 'Ethanol', SuccinicAcid])
+    chemicals.compile()
+    # Lactic acid and succinic acid dimerize in the vapor; the saturated vapor
+    # of each chemical has the same fugacity as its liquid. Liquid mixing
+    # energies are ideal (no activity coefficients are given to the mixture).
+    bst.settings.set_thermo(
+        tmo.Thermo(
+            chemicals, 
+            mixture=tmo.HaydenOConnellMixture.from_chemicals(chemicals),
+            Gamma=UNIFAC2ActivityCoefficients,
+            Phi=HaydenOConnellFugacityCoefficients,
+            PCF=HaydenOConnellPoyintingCorrectionFactors,
+        )
+    )
     
     class Esterification(bst.KineticReaction):
         catalyst_fraction = 0.5 
